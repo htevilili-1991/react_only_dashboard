@@ -1,14 +1,9 @@
-import { Box, Paper, Typography } from '@mui/material'
-import {
-  ResponsiveContainer,
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  Legend,
-} from 'recharts'
+import { memo } from 'react'
+import Highcharts from 'highcharts'
+import HighchartsReact from 'highcharts-react-official'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { CourtColorLegend } from './CourtColorLegend'
+import { getCourtColor, getCourtColorLight, getCourtShortLabel, sortCourtsByOrder } from '@/lib/court-colors'
 import type { StatRow } from '../types'
 
 interface Props {
@@ -17,44 +12,82 @@ interface Props {
   getValue: (court: string, metric: string, year?: number) => number | null
 }
 
-export function GenderBreakdownChart({ data, selectedYears, getValue }: Props) {
-  const courts = [...new Set(data.filter((r) => r.Metric === 'Gender_Male').map((r) => r.Court))]
+export const GenderBreakdownChart = memo(function GenderBreakdownChart({ data, selectedYears, getValue }: Props) {
+  const courts = sortCourtsByOrder([...new Set(data.filter((r) => r.Metric === 'Gender_Male').map((r) => r.Court))])
   const sortedYears = [...selectedYears].sort((a, b) => a - b)
 
-  const series = courts.flatMap((court) =>
-    sortedYears.map((year) => {
-      const male = getValue(court, 'Gender_Male', year)
-      const female = getValue(court, 'Gender_Female', year)
-      return {
-        court,
-        year,
-        name: `${court} ${year}`,
-        Male: male ?? 0,
-        Female: female ?? 0,
-      }
-    })
+  const seriesData = courts.flatMap((court) =>
+    sortedYears.map((year) => ({
+      court, year, name: `${court} ${year}`,
+      Male: getValue(court, 'Gender_Male', year) ?? 0,
+      Female: getValue(court, 'Gender_Female', year) ?? 0,
+    }))
   )
+  const categories = seriesData.map((r) => r.name)
 
-  const colors = { Male: '#0d47a1', Female: '#006064' }
+  const series: Highcharts.SeriesColumnOptions[] = courts.flatMap((court) => [
+    {
+      name: `${getCourtShortLabel(court)} Male`,
+      data: seriesData.map((r) => (r.court === court ? r.Male : null)),
+      type: 'column',
+      color: getCourtColor(court),
+      stack: 'gender',
+      court,
+    },
+    {
+      name: `${getCourtShortLabel(court)} Female`,
+      data: seriesData.map((r) => (r.court === court ? r.Female : null)),
+      type: 'column',
+      color: getCourtColorLight(court),
+      stack: 'gender',
+      court,
+    },
+  ])
+
+  const options: Highcharts.Options = {
+    chart: { type: 'column', height: 400 },
+    xAxis: {
+      categories,
+      labels: { rotation: -45, style: { fontSize: '10px' } },
+      crosshair: true,
+    },
+    yAxis: { min: 0, max: 100, title: { text: 'Percentage (%)' }, gridLineDashStyle: 'Dot' },
+    plotOptions: { column: { borderWidth: 0, stacking: 'normal' } },
+    series,
+    legend: { enabled: true },
+    tooltip: {
+      shared: true,
+      valueSuffix: '%',
+      formatter: function (this: Highcharts.TooltipFormatterContextObject) {
+        const lines: string[] = []
+        const pt = this.points?.[0]
+        const cat = pt?.point.category as string
+        if (cat) lines.push(`<b>${cat}</b>`)
+        this.points?.forEach((p) => {
+          const court = (p.series.options as { court?: string }).court ?? ''
+          const suffix = p.series.name?.split(' ').pop() ?? ''
+          const label = court ? `${court} – ${suffix}` : p.series.name
+          if (p.y != null) lines.push(`<span style="color:${p.color}">●</span> ${label}: ${p.y}%`)
+        })
+        return lines.join('<br/>')
+      },
+    },
+    credits: { enabled: false },
+  }
 
   return (
-    <Paper sx={{ p: 2 }}>
-      <Typography variant="h6" gutterBottom>
-        Gender Breakdown by Court (%)
-      </Typography>
-      <Box sx={{ height: 400 }}>
-        <ResponsiveContainer width="100%" height="100%">
-          <BarChart data={series} margin={{ top: 20, right: 30, left: 20, bottom: 80 }}>
-            <CartesianGrid strokeDasharray="3 3" />
-            <XAxis dataKey="name" angle={-45} textAnchor="end" height={80} tick={{ fontSize: 10 }} />
-            <YAxis domain={[0, 100]} />
-            <Tooltip />
-            <Legend />
-            <Bar dataKey="Male" stackId="a" fill={colors.Male} name="Male %" />
-            <Bar dataKey="Female" stackId="a" fill={colors.Female} name="Female %" />
-          </BarChart>
-        </ResponsiveContainer>
-      </Box>
-    </Paper>
+    <Card>
+      <CardHeader>
+        <div className="flex flex-col gap-2">
+          <CardTitle>Gender Breakdown by Court (%)</CardTitle>
+          <CourtColorLegend courts={courts} />
+        </div>
+      </CardHeader>
+      <CardContent>
+        <div className="h-[400px]">
+          <HighchartsReact highcharts={Highcharts} options={options} />
+        </div>
+      </CardContent>
+    </Card>
   )
-}
+})

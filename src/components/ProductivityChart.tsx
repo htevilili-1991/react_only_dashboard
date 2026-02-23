@@ -1,13 +1,10 @@
-import { Box, Paper, Typography } from '@mui/material'
-import {
-  ResponsiveContainer,
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-} from 'recharts'
+import { memo, useMemo } from 'react'
+import Highcharts from 'highcharts'
+import HighchartsReact from 'highcharts-react-official'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { CourtColorLegend } from './CourtColorLegend'
+import { getCourtColor, getCourtShortLabel, sortCourtsByOrder } from '@/lib/court-colors'
+import { linearRegression } from '@/lib/trendline'
 import type { StatRow } from '../types'
 
 interface Props {
@@ -16,45 +13,82 @@ interface Props {
   getValue: (court: string, metric: string, year?: number) => number | null
 }
 
-export function ProductivityChart({ data, selectedYears, getValue }: Props) {
-  const courts = [...new Set(data.filter((r) => r.Metric === 'Productivity').map((r) => r.Court))]
+function ProductivityChartInner({ data, selectedYears, getValue }: Props) {
+  const courts = sortCourtsByOrder([...new Set(data.filter((r) => r.Metric === 'Productivity').map((r) => r.Court))])
   const sortedYears = [...selectedYears].sort((a, b) => a - b)
 
-  const series = courts.flatMap((court) =>
-    sortedYears.flatMap((year) => {
-      const v = getValue(court, 'Productivity', year)
-      if (v == null) return []
-      return [{ court, year, name: `${court} ${year}`, Productivity: v }]
+  const series = useMemo(() => {
+    const main = courts.map((court) => {
+      const dataArr = sortedYears.map((year) => getValue(court, 'Productivity', year) ?? 0)
+      return { court, dataArr, color: getCourtColor(court) }
     })
-  )
+    const mainSeries = main.map(({ court, dataArr, color }) => ({
+      name: getCourtShortLabel(court),
+      type: 'line' as const,
+      data: dataArr,
+      color,
+      court,
+    }))
+    const trendSeries = main.map(({ court, dataArr, color }) => ({
+      name: `${getCourtShortLabel(court)} (trend)`,
+      type: 'line' as const,
+      data: linearRegression(dataArr),
+      color,
+      dashStyle: 'Dash' as const,
+      lineWidth: 1.5,
+      marker: { enabled: false },
+    }))
+    return [...mainSeries, ...trendSeries]
+  }, [courts, sortedYears, getValue])
 
-  if (series.length === 0) {
+  const hasData = series.some((s) => s.data.some((v) => v > 0))
+  if (!hasData) {
     return (
-      <Paper sx={{ p: 2 }}>
-        <Typography variant="h6" gutterBottom>
-          Productivity (cases per judge/magistrate)
-        </Typography>
-        <Typography color="text.secondary">No productivity data available for selected years.</Typography>
-      </Paper>
+      <Card>
+        <CardHeader>
+          <CardTitle>Productivity (cases per judge/magistrate)</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <p className="text-muted-foreground">No productivity data available for selected years.</p>
+        </CardContent>
+      </Card>
     )
   }
 
+  const options: Highcharts.Options = {
+    chart: { type: 'line', height: 400 },
+    xAxis: { categories: sortedYears.map(String), crosshair: true },
+    yAxis: { title: { text: 'Cases per judge/magistrate' }, min: 0, gridLineDashStyle: 'Dot' },
+    series,
+    legend: { enabled: true },
+    tooltip: {
+      shared: true,
+      valueSuffix: ' cases',
+      formatter: function (this: Highcharts.TooltipFormatterContextObject) {
+        return this.points?.map((p) => {
+          const court = (p.series.options as { court?: string }).court ?? p.series.name
+          return `<span style="color:${p.color}">●</span> ${court}: ${p.y} cases`
+        }).join('<br/>') ?? ''
+      },
+    },
+    credits: { enabled: false },
+  }
+
   return (
-    <Paper sx={{ p: 2 }}>
-      <Typography variant="h6" gutterBottom>
-        Productivity (cases per judge/magistrate)
-      </Typography>
-      <Box sx={{ height: 400 }}>
-        <ResponsiveContainer width="100%" height="100%">
-          <BarChart data={series} margin={{ top: 20, right: 30, left: 20, bottom: 80 }}>
-            <CartesianGrid strokeDasharray="3 3" />
-            <XAxis dataKey="name" angle={-45} textAnchor="end" height={80} tick={{ fontSize: 10 }} />
-            <YAxis />
-            <Tooltip />
-            <Bar dataKey="Productivity" fill="#0d47a1" name="Cases per judge" />
-          </BarChart>
-        </ResponsiveContainer>
-      </Box>
-    </Paper>
+    <Card>
+      <CardHeader>
+        <div className="flex flex-col gap-2">
+          <CardTitle>Productivity (cases per judge/magistrate)</CardTitle>
+          <CourtColorLegend courts={courts} />
+        </div>
+      </CardHeader>
+      <CardContent>
+        <div className="h-[400px]">
+          <HighchartsReact highcharts={Highcharts} options={options} />
+        </div>
+      </CardContent>
+    </Card>
   )
 }
+
+export const ProductivityChart = memo(ProductivityChartInner)

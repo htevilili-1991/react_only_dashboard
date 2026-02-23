@@ -1,6 +1,20 @@
-# Vanuatu Courts Dashboard
+# Vanuatu Land Cover Accounts Dashboard
 
-A static, client-side-only React dashboard for Vanuatu Judiciary annual reports statistics. No backend, server, or database.
+A static, client-side React dashboard for Vanuatu land cover statistics (2020–2023). Built with **Shadcn UI**, **Tailwind CSS**, **Highcharts**, **TanStack React Table**, and **react-leaflet**. No backend, server, or database.
+
+## Features
+
+- **Province filter** – Multi-select (Torba, Sanma, Penama, Malampa, Shefa, Tafea, All)
+- **Land cover filter** – Multi-select (Agriculture, Dense Forest, Open Forest, Coconut plantations, Grassland, Barelands, Builtup Infrastructure, Mangrove, Water bodies, All)
+- **Year view** – Toggle 2020, 2023, or Change (2023−2020)
+- **KPI cards** – Total land area, overall change %, Dense Forest (2023) + change, Agriculture (2023) + change
+- **Physical Account chart** – Grouped bar (2020 vs 2023) with change spline line
+- **Proportion chart** – Donut showing land cover share by category
+- **Province stacked chart** – Land cover breakdown per province
+- **Interactive map** – Vanuatu provinces (GADM GeoJSON), zooms to selected province(s)
+- **Data table** – Sortable, paginated, CSV export
+- **Responsive layout** – Mobile-friendly grid
+- **PWA** – Installable; offline caching; auto-updates
 
 ## Setup
 
@@ -20,44 +34,32 @@ npm run dev
 npm run build
 ```
 
-## GitHub Pages
-
-A GitHub Actions workflow (`.github/workflows/deploy-pages.yml`) builds and deploys on push to `main`.
-
-**Setup:**
-1. Push the repo to GitHub.
-2. Go to **Settings → Pages** → Source: **GitHub Actions**.
-3. Push to `main`; the workflow will build and deploy.
-4. Site URL: `https://<your-username>.github.io/react_only_dashboard/`
-
-> **Note:** `base` in `vite.config.ts` is set to `/react_only_dashboard/`. If your repo has a different name, update it in `vite.config.ts` (e.g. `base: '/your-repo-name/'`).
-
 The build process:
-1. Runs `npm run generate-data` to create yearly CSVs from source files (`gender_analysis.csv`, `court_metrics.csv`, `case_outcomes.csv`)
-2. Outputs to `public/data/*.csv` (copied to `dist/data/` on build)
-3. Bundles the app with Vite
+1. Runs `npm run generate-land-cover` to create `public/data/land_cover.json` from `data/Land cover dataset for dashboard.xlsx` (requires Python 3 + openpyxl)
+2. Bundles the app with Vite
 
-## Data Format
+## Data Source
 
-Yearly CSVs use the format:
+- **Source:** `data/Land cover dataset for dashboard.xlsx`
+- **Output:** `public/data/land_cover.json`
+- **Schema:** `years`, `provinces`, `categories`, `kpis`, `proportions_2023`, `physical`, `by_province`
+
+All areas are in **sq km**.
+
+## Regenerating Data
+
+```bash
+python3 -m venv .venv
+.venv/bin/pip install openpyxl
+node scripts/generate-land-cover-data.mjs
 ```
-Court,Year,Metric,Value,Unit
-Supreme Court,2024,Filings,879,
-Supreme Court,2024,ClearanceRate,93,%
-...
-```
 
-## Adding New Year (e.g. 2025)
+Or run `npm run generate-land-cover` (uses system Python if openpyxl is installed).
 
-**Option A – Use source CSVs (recommended):**  
-1. Add 2025 rows to the three source CSVs in `data/`:  
-   - `data/gender_analysis.csv`  
-   - `data/court_metrics.csv`  
-   - `data/case_outcomes.csv`  
-2. Run `npm run generate-data` to regenerate `public/data/*.csv` and `public/data/years.json`  
-3. Rebuild with `npm run build`
+## Progressive Web App (PWA)
 
-**Option B – Add yearly CSV manually:**  
-1. Create `public/data/2025.csv` in the same format as existing files (Court,Year,Metric,Value,Unit)  
-2. Update `public/data/years.json` to include `2025` in the `years` array  
-3. Rebuild with `npm run build`
+The dashboard is a PWA: users can add it to the home screen (mobile) or install it (desktop Chrome). Features:
+
+- **Offline caching** – App shell and data cached for offline use
+- **Auto-update** – New versions are fetched when the app regains focus
+- **Standalone display** – Installed app opens without browser chrome
